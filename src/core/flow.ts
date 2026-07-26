@@ -27,6 +27,7 @@ import type {
   FnContext,
   LogEntry,
   Game,
+  MoveInfo,
   PhaseConfig,
   PlayerID,
   Move,
@@ -47,6 +48,7 @@ export function Flow({
   turn,
   events,
   plugins,
+  disableLog,
 }: Game) {
   // Attach defaults.
   if (moves === undefined) {
@@ -85,13 +87,14 @@ export function Flow({
     hookType: GameMethod,
   ) => {
     const withPlugins = plugin.FnWrap(hook, hookType, plugins);
-    return (state: State & { playerID?: PlayerID }) => {
+    return (state: State & { playerID?: PlayerID; move?: MoveInfo }) => {
       const pluginAPIs = plugin.GetAPIs(state);
       return withPlugins({
         ...pluginAPIs,
         G: state.G,
         ctx: state.ctx,
         playerID: state.playerID,
+        ...(state.move !== undefined && { move: state.move }),
       });
     };
   };
@@ -106,6 +109,9 @@ export function Flow({
       });
     };
   };
+
+  const appendLogEntry = (state: State, logEntry: LogEntry): LogEntry[] =>
+    disableLog ? state.deltalog || [] : [...(state.deltalog || []), logEntry];
 
   const wrapped = {
     onEnd: HookWrapper(onEnd, GameMethod.GAME_ON_END),
@@ -520,7 +526,7 @@ export function Flow({
     const logEntry: LogEntry = { action, _stateID, turn, phase };
     if (automatic) logEntry.automatic = true;
 
-    const deltalog = [...(state.deltalog || []), logEntry];
+    const deltalog = appendLogEntry(state, logEntry);
 
     return { ...state, G, ctx, deltalog };
   }
@@ -584,7 +590,7 @@ export function Flow({
     const logEntry: LogEntry = { action, _stateID, turn, phase };
     if (automatic) logEntry.automatic = true;
 
-    const deltalog = [...(state.deltalog || []), logEntry];
+    const deltalog = appendLogEntry(state, logEntry);
 
     return { ...state, G, ctx, deltalog, _undo: [], _redo: [] };
   }
@@ -665,7 +671,7 @@ export function Flow({
     const logEntry: LogEntry = { action, _stateID, turn, phase };
     if (automatic) logEntry.automatic = true;
 
-    const deltalog = [...(state.deltalog || []), logEntry];
+    const deltalog = appendLogEntry(state, logEntry);
 
     return { ...state, ctx, deltalog };
   }
@@ -719,7 +725,7 @@ export function Flow({
   }
 
   function ProcessMove(state: State, action: ActionPayload.MakeMove): State {
-    const { playerID, type } = action;
+    const { playerID, type, args } = action;
     const { currentPlayer, activePlayers, _activePlayersMaxMoves } = state.ctx;
     const move = GetMove(state.ctx, type, playerID);
     const shouldCount =
@@ -748,7 +754,11 @@ export function Flow({
     }
 
     const phaseConfig = GetPhase(state.ctx);
-    const G = phaseConfig.turn.wrapped.onMove({ ...state, playerID });
+    const G = phaseConfig.turn.wrapped.onMove({
+      ...state,
+      playerID,
+      move: { name: type, args },
+    });
     state = { ...state, G };
 
     const events = [{ fn: OnMove }];

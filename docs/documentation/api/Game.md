@@ -66,7 +66,8 @@
     ),
 
     // Called after each move.
-    onMove: ({ G, ctx, events, random, ...plugins }) => G,
+    // move describes the move that was made: { name, args }.
+    onMove: ({ G, ctx, move, events, random, ...plugins }) => G,
 
     // Prevents ending the turn before a minimum number of moves.
     minMoves: 1,
@@ -139,6 +140,10 @@
 
   // Disable undo feature for all the moves in the game
   disableUndo: true,
+
+  // Disable the game log: no log entries are created or stored.
+  // Note that the Debug Panel's log and time travel need the log.
+  disableLog: true,
 
   // Transfer delta state with JSON Patch in multiplayer
   deltaState: true,
